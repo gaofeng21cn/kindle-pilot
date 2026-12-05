@@ -18,7 +18,7 @@ from unittest.mock import patch
 from kindle_companion.manifest import load_manifest
 from kindle_companion.models import Asset, CompanionError
 from kindle_companion.wireless import dropbear_host_key, prepare_session, ssh_arguments, verify_connection
-from kindle_companion.pairing import _candidate, pairing_proof, prepare_plugin, validate_pairing_code
+from kindle_companion.pairing import _candidate, pair_session, pairing_proof, prepare_plugin, validate_pairing_code
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +67,8 @@ class WirelessTests(unittest.TestCase):
                         "device": {"serial_sha256": "a" * 64}}
             setup = prepare_plugin(route, archive, snapshot, root / "setup", 10)
             stage = Path(setup["stage"])
+            self.assertEqual((root / "setup").stat().st_mode & 0o777, 0o700)
+            self.assertEqual((root / "setup/server_openssh_key").stat().st_mode & 0o777, 0o600)
             self.assertTrue((stage / "koreader/plugins/KindlePilot.koplugin/main.lua").is_file())
             self.assertTrue((stage / "koreader/plugins/KindlePilot.koplugin/pairing_daemon.lua").is_file())
             self.assertTrue((stage / "koreader/plugins/KindlePilot.koplugin/pairing_daemon_entry.lua").is_file())
@@ -77,6 +79,24 @@ class WirelessTests(unittest.TestCase):
             self.assertEqual(setup["pairing_code_format"], "decimal")
             self.assertFalse(any("id_ed25519" in name for name in setup["files"]))
             self.assertIn("pairing_port", (stage / "koreader/KindlePilot/config.lua").read_text())
+
+    def test_pairing_session_directory_and_private_key_are_owner_only(self):
+        route = load_manifest(ROOT / "manifests/compatibility.json").routes[0]
+        setup = {"setup_id": "a" * 32, "route": route.id, "firmware": "5.20.1.0.2",
+                 "serial_sha256": "b" * 64, "remote_base": "/mnt/us/koreader/KindlePilot",
+                 "dropbear_path": route.wireless_maintenance["pairing_dropbear_path"],
+                 "pairing_port": 2223, "host_public_b64": "C" * 68}
+        paired = {"host": "192.168.10.21", "session_id": "c" * 32,
+                  "host_public_b64": "C" * 68, "port": 2224, "duration_seconds": 10}
+        with tempfile.TemporaryDirectory() as tmp, patch(
+                "kindle_companion.pairing._candidate", return_value=paired), patch(
+                "kindle_companion.pairing.verify_connection",
+                return_value={"identity_verified": True}):
+            output = Path(tmp) / "session"
+            pair_session(route, setup, output, "192.168.10.20", "005219",
+                         network="192.168.10.0/24", host="192.168.10.21")
+            self.assertEqual(output.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((output / "id_ed25519").stat().st_mode & 0o777, 0o600)
 
     def test_transfer_uploads_and_reads_back_with_one_mtp_session(self):
         spec = importlib.util.spec_from_file_location("wireless_cli", ROOT / "scripts/kindle-wireless.py")
@@ -151,6 +171,10 @@ class WirelessTests(unittest.TestCase):
                         "device": {"serial_sha256": "a" * 64}}
             session = prepare_session(route, archive, snapshot, root / "session", "en0", "192.168.10.20", 10)
             stage = Path(session["stage"])
+            self.assertEqual((root / "session").stat().st_mode & 0o777, 0o700)
+            self.assertEqual((root / "session/id_ed25519").stat().st_mode & 0o777, 0o600)
+            self.assertEqual((root / "session/server_openssh_key").stat().st_mode & 0o777, 0o600)
+            self.assertEqual(next(stage.rglob("server_hostkey")).stat().st_mode & 0o777, 0o600)
             self.assertFalse(any("id_ed25519" in name for name in session["files"]))
             private, public = dropbear_host_key((root / "session/server_openssh_key").read_bytes())
             self.assertEqual(len(private), 83)

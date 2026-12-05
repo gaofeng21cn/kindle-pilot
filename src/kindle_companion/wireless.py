@@ -172,10 +172,12 @@ def prepare_session(route: Route, archive: Path, snapshot: dict[str, Any], outpu
     private_key = output.resolve() / "id_ed25519"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kindlepilot-" + session_id,
                     "-f", str(private_key)], check=True, capture_output=True)
+    private_key.chmod(0o600)
     public_key = private_key.with_suffix(".pub").read_bytes()
     host_key_path = output / "server_openssh_key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kindlepilot-server-" + session_id,
                     "-f", str(host_key_path)], check=True, capture_output=True)
+    host_key_path.chmod(0o600)
     host_key, host_public = dropbear_host_key(host_key_path.read_bytes())
     base = "/mnt/us/kindlepilot/wireless/" + session_id
     values = {"BASE": shlex.quote(base), "SOURCE": str(ip), "PORT": str(config["port"]),

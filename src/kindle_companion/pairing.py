@@ -129,11 +129,13 @@ def prepare_plugin(route: Route, archive: Path, snapshot: dict[str, Any], output
         dropbear_bytes = source.read(config["dropbear_member"])
         if hashlib.sha256(dropbear_bytes).hexdigest() != config["dropbear_sha256"]:
             raise CompanionError("WIRELESS_DROPBEAR_HASH", "embedded Dropbear differs from the qualified component")
-    output.mkdir(parents=True, exist_ok=True); output.chmod(0o700)
+    output.mkdir(parents=True, exist_ok=True)
+    output.chmod(0o700)
     setup_id = uuid.uuid4().hex
     host_path = output / "server_openssh_key"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kindlepilot-plugin-" + setup_id,
                     "-f", str(host_path)], check=True, capture_output=True)
+    host_path.chmod(0o600)
     host_key, host_public = dropbear_host_key(host_path.read_bytes())
     host_public_b64 = base64.b64encode(host_public).decode()
     base = "/mnt/us/koreader/KindlePilot"
@@ -231,12 +233,14 @@ def pair_session(route: Route, setup: dict[str, Any], output: Path, source_ip: s
         validate_pairing_code(normalized_code, 12 if len(normalized_code) == 12 else configured_digits,
                               hexadecimal=True)
     if setup.get("route") != route.id: raise CompanionError("WIRELESS_PAIRING_IDENTITY", "setup route differs")
-    net = _network(source_ip, network); output.mkdir(parents=True, exist_ok=True)
+    net = _network(source_ip, network)
+    output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()): raise CompanionError("WIRELESS_OUTPUT", "use a new pairing session directory")
     output.chmod(0o700)
     identity = output / "id_ed25519"
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "kindlepilot-session-" + uuid.uuid4().hex,
                     "-f", str(identity)], check=True, capture_output=True)
+    identity.chmod(0o600)
     if host is not None:
         if ipaddress.IPv4Address(host) not in net:
             raise CompanionError("WIRELESS_HOST", "pairing host must be in the selected LAN subnet")

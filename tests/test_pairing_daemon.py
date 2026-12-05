@@ -64,8 +64,9 @@ class PairingDaemonTests(unittest.TestCase):
             raise unittest.SkipTest("LuaSocket is missing; install lua-socket or set KINDLE_TEST_LUASOCKET")
 
     @contextmanager
-    def device(self, duration=2, fail_dropbear=False, via_plugin=False, code="A1B2C3"):
-        with tempfile.TemporaryDirectory(prefix="kindle-daemon-") as tmp:
+    def device(self, duration=2, fail_dropbear=False, via_plugin=False, code="A1B2C3",
+               tmp_prefix="kindle-daemon-", extra_env=None):
+        with tempfile.TemporaryDirectory(prefix=tmp_prefix) as tmp:
             root = Path(tmp)
             base = root / "KindlePilot"
             base.mkdir()
@@ -145,6 +146,7 @@ plugin:start_pairing()
                        KINDLE_TEST_FIREWALL=str(root / "firewall"),
                        KINDLE_TEST_CWD=str(root / "cwd"),
                        KINDLE_TEST_ARGS=str(root / "dropbear-args"))
+            env.update(extra_env or {})
             with (root / "process.log").open("w+") as log:
                 arguments = ([str(DAEMON.parent / "main.lua"), str(root)] if via_plugin
                              else [str(DAEMON), str(base), str(root)])
@@ -214,6 +216,18 @@ plugin:start_pairing()
             self.assertEqual(process.returncode, 0)
             code = re.search(r'code = "([0-9]{6})"', (base / "pairing.request.lua").read_text())[1]
             self.assertEqual(self.exchange(port, code=code)[:2], ["KINDLEPILOT/PAIR1", "OK"])
+
+    def test_shell_metacharacters_in_plugin_paths_are_not_executed(self):
+        with tempfile.TemporaryDirectory(prefix="kindle-shell-marker-") as marker_dir:
+            marker = Path(marker_dir) / "executed"
+            with self.device(via_plugin=True,
+                             tmp_prefix="kindle-daemon-$(touch ${KINDLE_TEST_PWN})-",
+                             extra_env={"KINDLE_TEST_PWN": str(marker)}) as (_, base, port, process, _):
+                process.wait(timeout=4)
+                self.assertEqual(process.returncode, 0)
+                code = re.search(r'code = "([0-9]{6})"', (base / "pairing.request.lua").read_text())[1]
+                self.assertEqual(self.exchange(port, code=code)[:2], ["KINDLEPILOT/PAIR1", "OK"])
+                self.assertFalse(marker.exists())
 
     def test_host_client_pairs_with_shipped_daemon(self):
         with self.device(code="005219") as (root, _, port, process, _):

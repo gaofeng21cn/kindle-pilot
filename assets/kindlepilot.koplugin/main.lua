@@ -10,8 +10,8 @@ local function exists(file)
     return false
 end
 
-local function quote(value)
-    return string.format("%q", value)
+local function shell_quote(value)
+    return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
 end
 
 local function run(command)
@@ -101,7 +101,7 @@ function KindlePilot:_show(text, timeout)
 end
 
 function KindlePilot:_stop_service()
-    return run("sh " .. quote(base .. "/stop.sh"))
+    return run("sh " .. shell_quote(base .. "/stop.sh"))
 end
 
 function KindlePilot:show_status()
@@ -123,7 +123,7 @@ function KindlePilot:show_status()
 end
 
 function KindlePilot:_await_ready(code, expires_at, checks)
-    local state = read_line("cat " .. quote(base .. "/status") .. " 2>/dev/null")
+    local state = read_line("cat " .. shell_quote(base .. "/status") .. " 2>/dev/null")
     if state == "STATE=pairing" then
         self:_show(string.format(
             _("KindlePilot 配对码：\n\n%s\n\n请把此配对码告诉 Agent。\n%d 秒后过期。\n\n请保持 Wi-Fi 开启、USB 断开。"),
@@ -152,10 +152,10 @@ function KindlePilot:start_pairing()
         self:_show(_("无法写入 KindlePilot 配对请求。"), 8)
         return
     end
-    run("chmod 600 " .. quote(request_path))
-    local command = "cd " .. quote(path) .. " && ( nohup ./luajit " .. quote(daemon_entry)
-        .. " " .. quote(daemon_script) .. " " .. quote(base) .. " " .. quote(path)
-        .. " > " .. quote(base .. "/daemon.log") .. " 2>&1 </dev/null & echo $! > " .. quote(daemon_pid_path) .. " )"
+    run("chmod 600 " .. shell_quote(request_path))
+    local command = "cd " .. shell_quote(path) .. " && ( nohup ./luajit " .. shell_quote(daemon_entry)
+        .. " " .. shell_quote(daemon_script) .. " " .. shell_quote(base) .. " " .. shell_quote(path)
+        .. " > " .. shell_quote(base .. "/daemon.log") .. " 2>&1 </dev/null & echo $! > " .. shell_quote(daemon_pid_path) .. " )"
     if not run(command) then
         self:_stop_service()
         self:_show(_("无法启动 KindlePilot 无线维护服务。"), 8)

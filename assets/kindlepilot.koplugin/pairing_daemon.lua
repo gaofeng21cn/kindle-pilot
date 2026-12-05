@@ -7,8 +7,8 @@ local root = arg[3]
 local protocol_eol = "\n"
 local log_path = base .. "/daemon.log"
 
-local function quote(value)
-    return string.format("%q", value)
+local function shell_quote(value)
+    return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
 end
 
 local function run(command)
@@ -129,37 +129,37 @@ append_log("START ip=" .. tostring(device_ip) .. " lan=" .. tostring(lan))
 
 local function cleanup_pairing(server)
     if server then server:close() end
-    run("iptables -D INPUT -p tcp -s " .. quote(lan) .. " --dport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
-    run("iptables -D INPUT -p tcp ! -s " .. quote(lan) .. " --dport " .. config.pairing_port .. " -j DROP 2>/dev/null || :")
-    run("iptables -D OUTPUT -p tcp -d " .. quote(lan) .. " --sport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
-    run("rm -f " .. quote(base .. "/pairing.request.lua") .. " " .. quote(base .. "/pairing-daemon.pid") .. " " .. quote(base .. "/pairing.network"))
+    run("iptables -D INPUT -p tcp -s " .. shell_quote(lan) .. " --dport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
+    run("iptables -D INPUT -p tcp ! -s " .. shell_quote(lan) .. " --dport " .. config.pairing_port .. " -j DROP 2>/dev/null || :")
+    run("iptables -D OUTPUT -p tcp -d " .. shell_quote(lan) .. " --sport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
+    run("rm -f " .. shell_quote(base .. "/pairing.request.lua") .. " " .. shell_quote(base .. "/pairing-daemon.pid") .. " " .. shell_quote(base .. "/pairing.network"))
 end
 
 local function ssh_firewall(source, add)
     local action = add and "-I" or "-D"
-    run("iptables " .. action .. " INPUT -p tcp ! -s " .. quote(source .. "/32") .. " --dport " .. config.ssh_port .. " -j DROP 2>/dev/null || :")
-    run("iptables " .. action .. " INPUT -p tcp -s " .. quote(source .. "/32") .. " --dport " .. config.ssh_port .. " -j ACCEPT 2>/dev/null || :")
-    run("iptables " .. action .. " OUTPUT -p tcp -d " .. quote(source .. "/32") .. " --sport " .. config.ssh_port .. " -j ACCEPT 2>/dev/null || :")
+    run("iptables " .. action .. " INPUT -p tcp ! -s " .. shell_quote(source .. "/32") .. " --dport " .. config.ssh_port .. " -j DROP 2>/dev/null || :")
+    run("iptables " .. action .. " INPUT -p tcp -s " .. shell_quote(source .. "/32") .. " --dport " .. config.ssh_port .. " -j ACCEPT 2>/dev/null || :")
+    run("iptables " .. action .. " OUTPUT -p tcp -d " .. shell_quote(source .. "/32") .. " --sport " .. config.ssh_port .. " -j ACCEPT 2>/dev/null || :")
 end
 
 local session_id = random_hex(16)
 local function start_ssh(public, source)
     if not private_ipv4(source) or not valid_public(public) then return false end
-    run("mkdir -p " .. quote(base .. "/settings/SSH"))
+    run("mkdir -p " .. shell_quote(base .. "/settings/SSH"))
     local file = io.open(auth_path, "w")
     if not file then return false end
     file:write("ssh-ed25519 " .. public .. " kindlepilot-pair" .. protocol_eol)
     file:close()
-    run("chmod 700 " .. quote(base) .. " " .. quote(base .. "/settings") .. " " .. quote(base .. "/settings/SSH"))
-    run("chmod 600 " .. quote(auth_path) .. " " .. quote(hostkey))
+    run("chmod 700 " .. shell_quote(base) .. " " .. shell_quote(base .. "/settings") .. " " .. shell_quote(base .. "/settings/SSH"))
+    run("chmod 600 " .. shell_quote(auth_path) .. " " .. shell_quote(hostkey))
     local dropbear = config.dropbear_path or (root .. "/dropbear")
-    if not run("chmod 700 " .. quote(dropbear)) then os.remove(auth_path); return false end
+    if not run("chmod 700 " .. shell_quote(dropbear)) then os.remove(auth_path); return false end
     ssh_firewall(source, true)
     -- KOReader's patched Dropbear reads settings/SSH/authorized_keys relative
     -- to its working directory. Isolate our temporary key below this base.
-    local command = "cd " .. quote(base) .. " && LD_LIBRARY_PATH=" .. quote(root .. "/libs") .. " " .. quote(dropbear) .. " -E -s -j -k -r " .. quote(hostkey)
-        .. " -p " .. quote(device_ip .. ":" .. tostring(config.ssh_port)) .. " -P " .. quote(pid_path)
-        .. " > " .. quote(base .. "/dropbear.log") .. " 2>&1"
+    local command = "cd " .. shell_quote(base) .. " && LD_LIBRARY_PATH=" .. shell_quote(root .. "/libs") .. " " .. shell_quote(dropbear) .. " -E -s -j -k -r " .. shell_quote(hostkey)
+        .. " -p " .. shell_quote(device_ip .. ":" .. tostring(config.ssh_port)) .. " -P " .. shell_quote(pid_path)
+        .. " > " .. shell_quote(base .. "/dropbear.log") .. " 2>&1"
     if not run(command) then
         ssh_firewall(source, false)
         os.remove(auth_path)
@@ -167,9 +167,9 @@ local function start_ssh(public, source)
     end
     write_file(base .. "/session.id", session_id .. "\n")
     write_file(status_path, "STATE=running\nSOURCE=" .. source .. "\nPORT=" .. tostring(config.ssh_port) .. "\n")
-    local timer = "nohup sh " .. quote(base .. "/stop.sh") .. " --timer " .. quote(session_id)
-        .. " " .. tostring(config.session_duration_seconds) .. " >/dev/null 2>&1 </dev/null & echo $! > " .. quote(base .. "/timer.pid")
-    if not run(timer) then run("sh " .. quote(base .. "/stop.sh")); return false end
+    local timer = "nohup sh " .. shell_quote(base .. "/stop.sh") .. " --timer " .. shell_quote(session_id)
+        .. " " .. tostring(config.session_duration_seconds) .. " >/dev/null 2>&1 </dev/null & echo $! > " .. shell_quote(base .. "/timer.pid")
+    if not run(timer) then run("sh " .. shell_quote(base .. "/stop.sh")); return false end
     return true
 end
 
@@ -213,9 +213,9 @@ local function handle_client(client)
 end
 
 write_file(base .. "/pairing.network", lan .. "\n")
-run("iptables -I INPUT -p tcp ! -s " .. quote(lan) .. " --dport " .. config.pairing_port .. " -j DROP 2>/dev/null || :")
-run("iptables -I INPUT -p tcp -s " .. quote(lan) .. " --dport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
-run("iptables -I OUTPUT -p tcp -d " .. quote(lan) .. " --sport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
+run("iptables -I INPUT -p tcp ! -s " .. shell_quote(lan) .. " --dport " .. config.pairing_port .. " -j DROP 2>/dev/null || :")
+run("iptables -I INPUT -p tcp -s " .. shell_quote(lan) .. " --dport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
+run("iptables -I OUTPUT -p tcp -d " .. shell_quote(lan) .. " --sport " .. config.pairing_port .. " -j ACCEPT 2>/dev/null || :")
 local server, bind_err = socket.bind(device_ip, config.pairing_port)
 if not server then
     append_log("BIND_FAILED " .. tostring(bind_err))
