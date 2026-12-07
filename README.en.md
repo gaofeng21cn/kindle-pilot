@@ -18,6 +18,14 @@ models and selecting verified jailbreak routes to installing KOReader and YueDu,
 curating native collections, and running temporary Wi-Fi maintenance while
 leaving touchscreen taps and QR scans in your hands.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-overview.png" />
+    <img src="assets/branding/kindle-pilot-overview.png" alt="Kindle Pilot Agent-guided setup & wireless maintenance overview" width="100%" />
+  </picture>
+</p>
+
 ## Quick Start in One Prompt
 
 1. Connect your Kindle to your Mac via USB and unlock it (fully exit KOReader

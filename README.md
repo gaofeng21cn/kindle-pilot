@@ -12,9 +12,15 @@
 
 <p align="center"><strong>让你的 Agent 帮你装好、用好 Kindle。</strong></p>
 
-**让你的 Agent 帮你装好、用好 Kindle。**
-
 Kindle Pilot 为你的 Agent 提供 Kindle 装机与管理所需的 Skill、工作流和命令行工具。从识别设备、选择越狱路线，到安装 KOReader、月读和检查阅读效果，由 Agent 推进电脑侧操作，你在需要时完成触屏和扫码。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-overview.png" />
+    <img src="assets/branding/kindle-pilot-overview.png" alt="Kindle Pilot 人机协作装机与无线维护总览" width="100%" />
+  </picture>
+</p>
 
 ## 一句话开始
 
