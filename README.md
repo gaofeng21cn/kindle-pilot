@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-logo.png" />
-    <img src="assets/branding/kindle-pilot-logo.png" alt="Kindle Pilot logo" width="132" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-logo-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-logo.webp" />
+    <img src="assets/branding/kindle-pilot-logo.webp" alt="Kindle Pilot logo" width="132" decoding="async" />
   </picture>
 </p>
 
@@ -16,9 +16,9 @@ Kindle Pilot 为你的 Agent 提供 Kindle 装机与管理所需的 Skill、工�
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-overview-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-overview.png" />
-    <img src="assets/branding/kindle-pilot-overview.png" alt="Kindle Pilot 人机协作装机与无线维护总览" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/branding/kindle-pilot-overview-dark.webp" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/branding/kindle-pilot-overview.webp" />
+    <img src="assets/branding/kindle-pilot-overview.webp" alt="Kindle Pilot 人机协作装机与无线维护总览" width="100%" decoding="async" loading="lazy" />
   </picture>
 </p>
 
