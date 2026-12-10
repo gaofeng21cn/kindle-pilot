@@ -75,6 +75,8 @@ class Route:
     native_collections: dict[str, Any] | None = None
     wireless_maintenance: dict[str, Any] | None = None
     reading_environment: dict[str, Any] | None = None
+    route_status: str = "supported"
+    advisory_note: str = ""
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Route":
@@ -92,6 +94,8 @@ class Route:
             native_collections=data.get("native_collections"),
             wireless_maintenance=data.get("wireless_maintenance"),
             reading_environment=data.get("reading_environment"),
+            route_status=str(data.get("route_status", "supported")),
+            advisory_note=str(data.get("advisory_note", "")),
         )
 
 

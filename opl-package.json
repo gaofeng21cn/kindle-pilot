@@ -2,7 +2,7 @@
   "schema_version": "opl.package.v2",
   "identity": {
     "id": "kindle-pilot",
-    "version": "0.2.8",
+    "version": "0.3.0",
     "intent": "extension",
     "name": {
       "zh-CN": "Kindle Pilot",
@@ -39,7 +39,7 @@
       {
         "id": "kindle-pilot",
         "path": "./skills/kindle-pilot",
-        "exposure": "default"
+        "exposure": "opt_in"
       }
     ],
     "module_ids": [

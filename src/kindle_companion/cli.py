@@ -67,6 +67,11 @@ def _build_parser() -> argparse.ArgumentParser:
     verify = sub.add_parser("verify-asset", help="check an asset SHA-256")
     verify.add_argument("path", type=Path)
     verify.add_argument("--sha256", required=True)
+
+    ota = sub.add_parser("ota-check", help="inspect Kindle USB root OTA update blockers and free space")
+    ota.add_argument("kindle_root", type=Path, help="mounted Kindle USB root or staging directory")
+    ota.add_argument("--min-free-mb", type=int, default=256)
+    ota.add_argument("--create-blocker", action="store_true", help="create update.bin.tmp.partial/ directory blocker if absent")
     return parser
 
 
@@ -155,6 +160,16 @@ def main(argv: list[str] | None = None) -> int:
             result = verify_asset(args.path, args.sha256)
             _emit({"ok": bool(result["ok"]), "verification": result})
             return 0 if result["ok"] else 4
+
+        if args.command == "ota-check":
+            from .ota_guard import ensure_directory_ota_blocker, inspect_ota_protection
+
+            if args.create_blocker:
+                report = ensure_directory_ota_blocker(args.kindle_root)
+            else:
+                report = inspect_ota_protection(args.kindle_root, min_free_mb=args.min_free_mb)
+            _emit({"ok": bool(report["ota_safe"]), "ota_protection": report})
+            return 0 if report["ota_safe"] else 5
 
         raise CompanionError("COMMAND_UNKNOWN", f"unknown command: {args.command}")
     except CompanionError as exc:

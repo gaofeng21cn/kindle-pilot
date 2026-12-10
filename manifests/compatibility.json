@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-10T00:00:00+08:00",
+  "generated_at": "2026-12-10T00:00:00+08:00",
   "sources": {
     "kindlemodding_vera": {
       "name": "KindleModding Véra",
@@ -232,6 +232,70 @@
         "existing_plugins": "preserve_and_reuse",
         "acceptance": "Host bundle preparation and simulated MTP readback are tested; application load, pairing and account reading require separate device acceptance."
       }
+    },
+    {
+      "id": "vera-11th-12th-2026-range",
+      "name": "Véra / 11th & 12th Gen (2026 Community Window)",
+      "device_codes": [
+        "KT5",
+        "KT6",
+        "PW5",
+        "PW6",
+        "CS",
+        "KS",
+        "KS2"
+      ],
+      "firmware_min": "5.17.1",
+      "firmware_max": "5.19.6",
+      "firmwares": [],
+      "jailbreak_url": "https://kindlemodding.org/vera/",
+      "route_status": "advisory_range",
+      "advisory_note": "Covered by 2026 Véra software jailbreak window (5.17.1-5.19.6). Run `kindle-pilot ota-check --create-blocker` first, then fetch the exact model/firmware exploit book hash from the official Véra wizard.",
+      "assets": [],
+      "prerequisites": [
+        "Verify no pending update*.bin exists via `kindle-pilot ota-check`.",
+        "Create `update.bin.tmp.partial/` directory blocker before enabling Wi-Fi.",
+        "Match exact model and firmware build in the official Véra wizard."
+      ],
+      "manual_steps": [
+        "Download exact fontcal.azw3 and device-specific *-jb.azw3 from official Véra wizard.",
+        "Install renameotabin and KPM hotfix immediately after JAILBROKEN marker appears."
+      ]
+    },
+    {
+      "id": "adbreak-pw4-kt4-5.18.1.1.1-blocked",
+      "name": "10th Gen PW4/KT4 5.18.1.1.1 (AdBreak Patched)",
+      "device_codes": [
+        "PW4",
+        "KT4"
+      ],
+      "firmware_min": "5.18.1.1.1",
+      "firmware_max": "5.18.1.1.1",
+      "firmwares": [
+        "5.18.1.1.1"
+      ],
+      "jailbreak_url": "https://kindlemodding.org/vera/",
+      "route_status": "blocked",
+      "advisory_note": "Amazon firmware 5.18.1.1.1 for 10th-gen PW4/KT4 patches AdBreak, and Véra targets 11th/12th-gen hardware only. Keep Airplane Mode ON and create OTA directory blocker to prevent further updates.",
+      "assets": [],
+      "prerequisites": [],
+      "manual_steps": []
+    },
+    {
+      "id": "scribe-2025-ks3-blocked",
+      "name": "Kindle Scribe 2025 / Scribe Colorsoft (Excluded from Véra)",
+      "device_codes": [
+        "KS3"
+      ],
+      "firmware_min": "5.18.0",
+      "firmware_max": "5.21.99",
+      "firmwares": [],
+      "jailbreak_url": "https://kindlemodding.org/vera/",
+      "route_status": "blocked",
+      "advisory_note": "2025 Kindle Scribe (3rd gen / Scribe Colorsoft) is excluded from current Véra exploit chains. Enable directory OTA blocker and await dedicated upstream support.",
+      "assets": [],
+      "prerequisites": [],
+      "manual_steps": []
     }
   ]
 }
