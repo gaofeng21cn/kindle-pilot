@@ -1,15 +1,21 @@
 from __future__ import annotations
 
-import json
+from collections import deque
+import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import fcntl
+import json
+import os
 from pathlib import Path
-from typing import Any
+import tempfile
+from typing import Any, Iterator
 
 from .models import CompanionError
 
 
 STATE_SCHEMA_VERSION = 1
+VALID_STEP_STATUSES = frozenset({"pending", "done", "blocked", "not_applicable"})
 
 
 @dataclass(frozen=True)
@@ -118,8 +124,34 @@ STEPS: tuple[Step, ...] = (
 STEP_INDEX = {step.id: step for step in STEPS}
 
 
+def _build_dependent_map() -> dict[str, tuple[str, ...]]:
+    dependents: dict[str, list[str]] = {}
+    for step in STEPS:
+        for prereq in step.prerequisites:
+            dependents.setdefault(prereq, []).append(step.id)
+    return {k: tuple(v) for k, v in dependents.items()}
+
+
+DEPENDENT_STEPS = _build_dependent_map()
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+@contextlib.contextmanager
+def state_lock(path: Path) -> Iterator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = path.with_name(f".{path.name}.lock")
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def empty_state() -> dict[str, Any]:
@@ -154,22 +186,31 @@ def load_state(path: Path) -> dict[str, Any]:
     if not isinstance(data.get("steps"), dict):
         raise CompanionError("STATE_SHAPE", f"state {path} has no steps object")
     for step in STEPS:
-        data["steps"].setdefault(
+        entry = data["steps"].setdefault(
             step.id,
             {"status": "pending", "updated_at": None, "evidence": ""},
         )
+        if not isinstance(entry, dict) or entry.get("status") not in VALID_STEP_STATUSES:
+            raise CompanionError("STATE_SHAPE", f"invalid status for step {step.id} in {path}")
     return data
 
 
 def save_state(path: Path, state: dict[str, Any]) -> None:
     state["updated_at"] = utc_now()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(path)
+    payload = json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    with state_lock(path):
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(tmp_name, 0o600)
+            os.replace(tmp_name, path)
+        except Exception:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+            raise
 
 
 def _prerequisites_met(state: dict[str, Any], step: Step) -> tuple[bool, list[str]]:
@@ -192,6 +233,31 @@ def _prerequisites_met(state: dict[str, Any], step: Step) -> tuple[bool, list[st
     return not missing, missing
 
 
+def invalidate_dependents(state: dict[str, Any], root_prerequisite: str, *, now_iso: str | None = None) -> list[str]:
+    """Cascade reset any downstream 'done' steps whose transitive prerequisite is no longer 'done'."""
+    ts = now_iso or utc_now()
+    invalidated: list[str] = []
+    seen: set[str] = set()
+    queue: deque[str] = deque(DEPENDENT_STEPS.get(root_prerequisite, ()))
+    while queue:
+        dep_id = queue.popleft()
+        if dep_id in seen:
+            continue
+        seen.add(dep_id)
+        entry = state["steps"].get(dep_id)
+        if isinstance(entry, dict) and entry.get("status") == "done":
+            state["steps"][dep_id] = {
+                "status": "pending",
+                "updated_at": ts,
+                "evidence": f"invalidated by prerequisite {root_prerequisite}",
+            }
+            invalidated.append(dep_id)
+        for child_id in DEPENDENT_STEPS.get(dep_id, ()):
+            if child_id not in seen:
+                queue.append(child_id)
+    return invalidated
+
+
 def record_step(
     state: dict[str, Any],
     step_id: str,
@@ -202,7 +268,7 @@ def record_step(
     step = STEP_INDEX.get(step_id)
     if not step:
         raise CompanionError("STEP_UNKNOWN", f"unknown workflow step: {step_id}")
-    if status not in {"pending", "done", "blocked", "not_applicable"}:
+    if status not in VALID_STEP_STATUSES:
         raise CompanionError("STEP_STATUS", f"invalid step status: {status}")
     if step.manual and status == "done" and not confirmed:
         raise CompanionError(
@@ -215,11 +281,18 @@ def record_step(
             "STEP_PREREQUISITE",
             f"cannot complete {step_id}; missing: {', '.join(missing)}",
         )
+    now_iso = utc_now()
+    previous_status = state["steps"].get(step_id, {}).get("status")
     state["steps"][step_id] = {
         "status": status,
-        "updated_at": utc_now(),
+        "updated_at": now_iso,
         "evidence": evidence,
     }
+    if status != "done" and (previous_status == "done" or any(
+        state["steps"].get(dep_id, {}).get("status") == "done"
+        for dep_id in DEPENDENT_STEPS.get(step_id, ())
+    )):
+        invalidate_dependents(state, step_id, now_iso=now_iso)
     return state["steps"][step_id]
 
 

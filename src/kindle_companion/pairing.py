@@ -6,9 +6,11 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import re
 import socket
 import subprocess
+import tempfile
 import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +24,22 @@ from .verify import sha256_file
 from .wireless import dropbear_host_key, verify_connection
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2] / "assets/kindlepilot.koplugin"
+
+
+def _atomic_overwrite_private(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
 
 
 def validate_pairing_code(code: str, digits: int = 6, hexadecimal: bool = False) -> str:
@@ -266,6 +284,6 @@ def pair_session(route: Route, setup: dict[str, Any], output: Path, source_ip: s
     write_new(output / "session.json", (json.dumps(session, indent=2) + "\n").encode())
     verified = verify_connection(session, route, paired["host"])
     session["identity_verified"] = verified["identity_verified"]
-    (output / "session.json").write_text(json.dumps(session, indent=2) + "\n")
+    _atomic_overwrite_private(output / "session.json", (json.dumps(session, indent=2) + "\n").encode())
     write_new(output / "connection.json", (json.dumps(verified, indent=2) + "\n").encode())
     return session

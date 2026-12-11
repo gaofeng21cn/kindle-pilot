@@ -11,6 +11,7 @@ from kindle_companion.discovery import discover
 from kindle_companion.manifest import load_manifest
 from kindle_companion.models import CompanionError, DeviceIdentity
 from kindle_companion.mtp import MtpClient, parse_storage_info, quote_batch_arg
+from kindle_companion.pairing import _atomic_overwrite_private
 from kindle_companion.state import load_state, record_step, save_state
 from kindle_companion.verify import verify_asset
 
@@ -94,6 +95,53 @@ class CompanionTests(unittest.TestCase):
             record_step(state, "trigger_jailbreak", "done", "JAILBROKEN visible", confirmed=True)
             save_state(path, state)
             self.assertEqual(load_state(path)["steps"]["trigger_jailbreak"]["status"], "done")
+
+    def test_state_dag_reverse_cascade_invalidation_and_atomic_session_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "state.json"
+            state = load_state(path)
+            state["device"] = {"product": "Kindle Colorsoft Signature Edition", "serial": "serial"}
+            state["route_status"] = "supported"
+
+            record_step(state, "download_assets", "done", "ok")
+            record_step(state, "transfer_assets", "done", "ok")
+            record_step(state, "font_calibration", "done", "ok", confirmed=True)
+            record_step(state, "trigger_jailbreak", "done", "ok", confirmed=True)
+            record_step(state, "remove_fillers", "done", "ok")
+            record_step(state, "kpm_ready", "done", "ok", confirmed=True)
+            record_step(state, "install_koreader", "done", "ok")
+
+            # Resetting transfer_assets to blocked must cascade invalidate all transitive downstream done steps
+            record_step(state, "transfer_assets", "blocked", "USB replug required")
+            self.assertEqual(state["steps"]["download_assets"]["status"], "done")
+            self.assertEqual(state["steps"]["transfer_assets"]["status"], "blocked")
+            for downstream in (
+                "font_calibration",
+                "trigger_jailbreak",
+                "remove_fillers",
+                "kpm_ready",
+                "install_koreader",
+            ):
+                self.assertEqual(state["steps"][downstream]["status"], "pending", downstream)
+
+            save_state(path, state)
+            reloaded = load_state(path)
+            self.assertEqual(reloaded["steps"]["install_koreader"]["status"], "pending")
+
+            # Corrupted status on disk fails closed with STATE_SHAPE
+            bad_doc = json.loads(path.read_text(encoding="utf-8"))
+            bad_doc["steps"]["download_assets"]["status"] = "corrupted_state"
+            path.write_text(json.dumps(bad_doc), encoding="utf-8")
+            with self.assertRaises(CompanionError) as raised:
+                load_state(path)
+            self.assertEqual(raised.exception.code, "STATE_SHAPE")
+
+            # Atomic private overwrite preserves 0600 permissions and exact JSON bytes
+            sess_path = root / "session.json"
+            _atomic_overwrite_private(sess_path, b'{"identity_verified": true}\n')
+            self.assertEqual(sess_path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(sess_path.read_text(encoding="utf-8"))["identity_verified"], True)
 
     def test_asset_hash(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
