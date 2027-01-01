@@ -11,7 +11,7 @@ from .compat import decide_route
 from .discovery import discover
 from .manifest import load_manifest
 from .models import CompanionError
-from .state import load_state, record_step, save_state, summarize
+from .state import load_state, record_step, summarize, update_state
 from .verify import verify_asset
 
 
@@ -93,14 +93,15 @@ def main(argv: list[str] | None = None) -> int:
             manifest = load_manifest(args.manifest)
             device = discover()
             decision = decide_route(manifest, device, args.firmware)
-            state = load_state(args.state)
-            state["device"] = device.as_dict()
-            state["firmware"] = args.firmware
-            state["route"] = decision.route.id if decision.route else None
-            state["route_status"] = (
-                "supported" if decision.firmware_status == "supported" else "unsupported"
-            )
-            save_state(args.state, state)
+            def _apply_probe(state: dict[str, Any]) -> None:
+                state["device"] = device.as_dict()
+                state["firmware"] = args.firmware
+                state["route"] = decision.route.id if decision.route else None
+                state["route_status"] = (
+                    "supported" if decision.firmware_status == "supported" else "unsupported"
+                )
+
+            update_state(args.state, _apply_probe)
             _emit(
                 {
                     "ok": True,
@@ -117,15 +118,16 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "record-step":
-            state = load_state(args.state)
-            step = record_step(
-                state,
-                args.step_id,
-                args.status,
-                evidence=args.evidence,
-                confirmed=args.confirmed,
+            _, step = update_state(
+                args.state,
+                lambda state: record_step(
+                    state,
+                    args.step_id,
+                    args.status,
+                    evidence=args.evidence,
+                    confirmed=args.confirmed,
+                ),
             )
-            save_state(args.state, state)
             _emit({"ok": True, "step": args.step_id, "record": step})
             return 0
 

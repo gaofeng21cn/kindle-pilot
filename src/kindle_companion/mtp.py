@@ -141,8 +141,9 @@ class MtpClient:
         return parse_listing(result.output)
 
     def delete_paths(self, paths: Iterable[str]) -> MtpResult:
-        commands = ["cd /"] + [f"rm {quote_batch_arg(path)}" for path in paths] + ["exit"]
-        return self.run(commands)
+        from .plan import build_delete_plan
+
+        return self.run(build_delete_plan(paths))
 
     def mkdir(self, path: str) -> MtpResult:
         return self.run((f"mkpath {quote_batch_arg(path)}", "exit"))

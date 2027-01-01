@@ -21,8 +21,19 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(commands[-1], "exit")
 
     def test_delete_plan_refuses_broad_targets(self) -> None:
-        with self.assertRaises(CompanionError):
-            build_delete_plan(["/documents/"])
+        for target in (
+            "/documents/",
+            "/Documents",
+            "/Documents/",
+            "/KOReader",
+            "/LIBKH",
+            "/System",
+            "/system/",
+            "/",
+        ):
+            with self.subTest(target=target):
+                with self.assertRaises(CompanionError):
+                    build_delete_plan([target])
 
     def test_delete_plan_keeps_exact_paths(self) -> None:
         self.assertEqual(

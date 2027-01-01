@@ -9,9 +9,11 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator, TypeVar
 
 from .models import CompanionError
+
+T = TypeVar("T")
 
 
 STATE_SCHEMA_VERSION = 1
@@ -195,22 +197,35 @@ def load_state(path: Path) -> dict[str, Any]:
     return data
 
 
-def save_state(path: Path, state: dict[str, Any]) -> None:
+def _write_state_unlocked(path: Path, state: dict[str, Any]) -> None:
     state["updated_at"] = utc_now()
     payload = json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def save_state(path: Path, state: dict[str, Any]) -> None:
     with state_lock(path):
-        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.chmod(tmp_name, 0o600)
-            os.replace(tmp_name, path)
-        except Exception:
-            if os.path.exists(tmp_name):
-                os.unlink(tmp_name)
-            raise
+        _write_state_unlocked(path, state)
+
+
+def update_state(path: Path, mutator: Callable[[dict[str, Any]], T]) -> tuple[dict[str, Any], T]:
+    """Execute a read-modify-write cycle atomically while holding state_lock."""
+    with state_lock(path):
+        state = load_state(path)
+        result = mutator(state)
+        _write_state_unlocked(path, state)
+        return state, result
 
 
 def _prerequisites_met(state: dict[str, Any], step: Step) -> tuple[bool, list[str]]:
