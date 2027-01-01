@@ -12,7 +12,7 @@ from kindle_companion.manifest import load_manifest
 from kindle_companion.models import CompanionError, DeviceIdentity
 from kindle_companion.mtp import MtpClient, parse_storage_info, quote_batch_arg
 from kindle_companion.pairing import _atomic_overwrite_private
-from kindle_companion.state import load_state, record_step, save_state
+from kindle_companion.state import load_state, record_step, save_state, update_state
 from kindle_companion.verify import verify_asset
 
 
@@ -152,6 +152,87 @@ class CompanionTests(unittest.TestCase):
                 "a26c2f2e3b4a7bca8c0a8c6b2b1d6a4f1ec4a1b8c9b0a3d3f6b5f8a2bb6e7ce1",
             )
             self.assertFalse(result["ok"])
+
+    def test_mtp_delete_paths_enforces_case_insensitive_blacklist(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            client = MtpClient(Path(directory) / "mtp-cli", runner=Mock())
+            with self.assertRaises(CompanionError) as raised:
+                client.delete_paths(["/Documents"])
+            self.assertEqual(raised.exception.code, "DELETE_SCOPE")
+
+    def test_update_state_serializes_concurrent_cli_rmw(self) -> None:
+        import subprocess
+        import sys
+        import threading
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "state.json"
+            base = load_state(path)
+            base["device"] = {"product": "Kindle Colorsoft Signature Edition", "serial": "serial"}
+            base["route_status"] = "supported"
+            save_state(path, base)
+
+            entered = threading.Event()
+            release = threading.Event()
+
+            def first() -> None:
+                def mutate(state: dict[str, object]) -> None:
+                    entered.set()
+                    release.wait(timeout=5)
+                    state["device"] = {"product": "Kindle", "serial": "S1"}  # type: ignore[index]
+                    record_step(state, "download_assets", "done", "t1")  # type: ignore[arg-type]
+
+                update_state(path, mutate)
+
+            def second() -> None:
+                entered.wait(timeout=5)
+                update_state(path, lambda state: state.__setitem__("firmware", "5.20.1.0.2"))
+
+            t1 = threading.Thread(target=first)
+            t2 = threading.Thread(target=second)
+            t1.start()
+            t2.start()
+            self.assertTrue(entered.wait(timeout=5))
+            release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+            self.assertFalse(t1.is_alive())
+            self.assertFalse(t2.is_alive())
+            merged = load_state(path)
+            self.assertEqual(merged["steps"]["download_assets"]["status"], "done")
+            self.assertEqual(merged["firmware"], "5.20.1.0.2")
+
+            # Verify two concurrent CLI processes targeting distinct updates do not lose state
+            proc_env = {**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")}
+            p1 = subprocess.Popen(
+                [
+                    sys.executable, "-m", "kindle_companion.cli",
+                    "--state", str(path), "--json",
+                    "record-step", "transfer_assets", "--status", "done", "--evidence", "p1",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=proc_env,
+            )
+            p2 = subprocess.Popen(
+                [
+                    sys.executable, "-m", "kindle_companion.cli",
+                    "--state", str(path), "--json",
+                    "record-step", "prevent_update", "--status", "blocked", "--evidence", "p2",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=proc_env,
+            )
+            out1, err1 = p1.communicate(timeout=10)
+            out2, err2 = p2.communicate(timeout=10)
+            self.assertEqual(p1.returncode, 0, out1 + err1)
+            self.assertEqual(p2.returncode, 0, out2 + err2)
+            final = load_state(path)
+            self.assertEqual(final["steps"]["transfer_assets"]["status"], "done")
+            self.assertEqual(final["steps"]["prevent_update"]["status"], "blocked")
 
 
 if __name__ == "__main__":

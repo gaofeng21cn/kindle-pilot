@@ -41,6 +41,15 @@ def build_put_plan(local_root: Path, remote_root: str) -> tuple[str, ...]:
     return tuple(commands)
 
 
+PROTECTED_DELETE_TARGETS = frozenset({
+    "/",
+    "/documents",
+    "/koreader",
+    "/libkh",
+    "/system",
+})
+
+
 def build_delete_plan(paths: Iterable[str]) -> tuple[str, ...]:
     targets = tuple(paths)
     if not targets:
@@ -50,7 +59,7 @@ def build_delete_plan(paths: Iterable[str]) -> tuple[str, ...]:
     normalized: list[str] = ["cd /"]
     for target in targets:
         safe_target = _safe_remote(target)
-        if safe_target in {"/documents", "/koreader", "/libkh", "/"}:
+        if safe_target.casefold() in PROTECTED_DELETE_TARGETS:
             raise CompanionError("DELETE_SCOPE", f"refusing broad delete target: {target}")
         normalized.append(f"rm {quote_batch_arg(safe_target)}")
     normalized.append("exit")
